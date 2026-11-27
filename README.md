@@ -27,7 +27,7 @@ flowchart TB
   wf["wireforge<br/>message definitions, generated codecs"]
   pr["pairring<br/>message channel"]
   ps["pushseg<br/>segments and memory contract"]
-  tr["transports<br/>TCP · POSIX shared memory · your API"]
+  tr["transports<br/>TCP · POSIX shared memory · PCIe NTB · your API"]
 
   gridlane --> wf
   wf -->|control plane| pr
@@ -143,6 +143,14 @@ layout over POSIX shared memory.
 - **Demonstrator:** the Gray-Scott pipeline above, as a coordinator and worker
   applications (`apps/gray_scott/`), tested end to end against the Python
   reference: an uneven layout over TCP and the portability demo run in CTest.
+- **Over PCIe NTB:** with pushseg's `ntb` backend the data plane runs over a
+  non-transparent bridge. [ntb-lab](https://github.com/oguzhankynk/ntb-lab#gridlane-over-ntb)
+  runs the demonstrator between two VMs on a virtual NTB
+  ([qemu-ntb](https://github.com/oguzhankynk/qemu-ntb)), data plane on NTB and
+  control plane on TCP, and checks it against the reference; with the data
+  plane on NTB the run is about 15 times faster than with it on TCP over the
+  same link. Needs a pushseg checkout with the backend
+  (`-DFETCHCONTENT_SOURCE_DIR_PUSHSEG=`) until the next pushseg release.
 
 ## Building
 
