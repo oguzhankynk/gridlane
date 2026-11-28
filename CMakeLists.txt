@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(gridlane
-  VERSION 0.2.0
+  VERSION 0.3.0
   DESCRIPTION "A layered, loosely coupled model for low-latency data distribution and messaging"
   LANGUAGES CXX)
 

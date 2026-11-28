@@ -27,7 +27,7 @@ function(gridlane_fetch_dependencies)
   FetchContent_Declare(
     pushseg
     GIT_REPOSITORY https://github.com/oguzhankynk/pushseg.git
-    GIT_TAG v0.3.0
+    GIT_TAG v0.4.0
     GIT_SHALLOW TRUE
     SYSTEM)
   FetchContent_Declare(

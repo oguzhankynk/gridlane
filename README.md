@@ -75,7 +75,7 @@ configuration file changes, and the results are the same:
 
 | | Deployment A | Deployment B | Deployment C |
 |---|---|---|---|
-| Layout | 2 targets × 1 application × 4 workers | 1 target × 2 applications × 4 workers | 2 VMs × 1 application × 4 workers |
+| Layout | 2 targets × 1 application × 4 workers | 1 target × 2 applications × 4 workers | 2 VMs × 1 application × 4 workers (also 3 VMs, a link between every two) |
 | Between applications | TCP | POSIX shared memory | PCIe NTB ([ntb-lab](https://github.com/oguzhankynk/ntb-lab#gridlane-over-ntb)) |
 | Result | agrees with the reference | agrees with the reference; fields equal to A byte for byte | agrees with the reference; 83 ms against 1315 ms with the same run on TCP over that link |
 
@@ -121,7 +121,7 @@ layout over POSIX shared memory.
 
 ## What works today
 
-- The three layers build together, fetched at tagged releases (pushseg `v0.3.0`,
+- The three layers build together, fetched at tagged releases (pushseg `v0.4.0`,
   pairring `v0.1.0`, wireforge `v0.5.1`).
 - **Data plane composition:** a pairring channel runs over pushseg through the
   region adapter (`include/gridlane/glue/pushseg_region.hpp`), tested over TCP
@@ -154,7 +154,10 @@ layout over POSIX shared memory.
   ([qemu-ntb](https://github.com/oguzhankynk/qemu-ntb)), data plane on NTB and
   control plane on TCP, and checks it against the reference; with the data
   plane on NTB the run is about 15 times faster than with it on TCP over the
-  same link. The backend is in pushseg `v0.2.0` and later.
+  same link. The backend is in pushseg `v0.2.0` and later. Since pushseg
+  `v0.4.0` a node can have several NTB links: ntb-lab also runs the
+  demonstrator on three VMs with a link between every two
+  ([a mesh of VMs](https://github.com/oguzhankynk/ntb-lab#a-mesh-of-vms)).
 
 ## Building
 
