@@ -3,6 +3,10 @@
 **A layered, loosely coupled model for data distribution and messaging with
 low latency, between processes and across machines.**
 
+[![CI](https://github.com/oguzhankynk/gridlane/actions/workflows/ci.yml/badge.svg)](https://github.com/oguzhankynk/gridlane/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/oguzhankynk/gridlane)](https://github.com/oguzhankynk/gridlane/releases/latest)
+[![license](https://img.shields.io/github/license/oguzhankynk/gridlane)](LICENSE)
+
 gridlane is a design, not a product. Its layers are separate projects, each
 defined by a contract, each extensible with new APIs, and joined only through
 small adapters in this repository, so any of them can be replaced. The focus is
@@ -10,8 +14,9 @@ data distribution for parallel algorithms; the same layers let any two
 independent applications communicate.
 
 > **Status: early.** The layers are composed, the runtime works and the
-> demonstrator runs end to end over TCP and POSIX shared memory (section
-> "What works today"). The design is in
+> demonstrator runs end to end over TCP, POSIX shared memory and PCIe NTB
+> (between two VMs on a virtual NTB), always agreeing with a reference
+> implementation (section "What works today"). The design is in
 > [`docs/architecture.md`](docs/architecture.md).
 
 ## The layers
@@ -64,15 +69,15 @@ receiver will read it.
 
 ## Portability
 
-The same binaries run on N machines over TCP, or on one machine as N processes
-over shared memory; only a configuration file changes, and the results are the
-same:
+The same binaries run on N machines over TCP, on one machine as N processes
+over shared memory, or on two hosts joined by a PCIe NTB; only a
+configuration file changes, and the results are the same:
 
-| | Deployment A | Deployment B |
-|---|---|---|
-| Layout | 2 targets × 1 application × 4 workers | 1 target × 2 applications × 4 workers |
-| Between applications | TCP | POSIX shared memory |
-| Result | agrees with the reference | agrees with the reference; fields equal to A byte for byte |
+| | Deployment A | Deployment B | Deployment C |
+|---|---|---|---|
+| Layout | 2 targets × 1 application × 4 workers | 1 target × 2 applications × 4 workers | 2 VMs × 1 application × 4 workers |
+| Between applications | TCP | POSIX shared memory | PCIe NTB ([ntb-lab](https://github.com/oguzhankynk/ntb-lab#gridlane-over-ntb)) |
+| Result | agrees with the reference | agrees with the reference; fields equal to A byte for byte | agrees with the reference; 83 ms against 1315 ms with the same run on TCP over that link |
 
 ```bash
 scripts/portability_demo.sh --bin build/release/apps
@@ -172,6 +177,15 @@ Regenerating the control plane code after changing the model needs
 `pip install wireforge==0.5.1` and `scripts/regenerate.sh` (see
 [`model/README.md`](model/README.md)); building does not need Python.
 
+## Related projects
+
+The layers are listed [above](#the-layers). For PCIe NTB:
+
+| Project | What it is |
+|---|---|
+| [ntb-lab](https://github.com/oguzhankynk/ntb-lab) | `ntb_seg`, user-space access to an NTB link; runs the demonstrator between two VMs |
+| [qemu-ntb](https://github.com/oguzhankynk/qemu-ntb) | A virtual PCIe NTB for QEMU, to try all of this without hardware |
+
 ## License
 
-MIT, see `LICENSE`.
+MIT, see [`LICENSE`](LICENSE).
