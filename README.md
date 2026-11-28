@@ -116,7 +116,7 @@ layout over POSIX shared memory.
 
 ## What works today
 
-- The three layers build together, fetched at tagged releases (pushseg `v0.2.0`,
+- The three layers build together, fetched at tagged releases (pushseg `v0.3.0`,
   pairring `v0.1.0`, wireforge `v0.5.1`).
 - **Data plane composition:** a pairring channel runs over pushseg through the
   region adapter (`include/gridlane/glue/pushseg_region.hpp`), tested over TCP
@@ -149,7 +149,7 @@ layout over POSIX shared memory.
   ([qemu-ntb](https://github.com/oguzhankynk/qemu-ntb)), data plane on NTB and
   control plane on TCP, and checks it against the reference; with the data
   plane on NTB the run is about 15 times faster than with it on TCP over the
-  same link. The backend is in pushseg `v0.2.0`.
+  same link. The backend is in pushseg `v0.2.0` and later.
 
 ## Building
 
