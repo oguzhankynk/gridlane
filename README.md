@@ -122,7 +122,7 @@ layout over POSIX shared memory.
 ## What works today
 
 - The three layers build together, fetched at tagged releases (pushseg `v0.4.0`,
-  pairring `v0.1.0`, wireforge `v0.5.1`).
+  pairring `v0.2.0`, wireforge `v0.5.1`).
 - **Data plane composition:** a pairring channel runs over pushseg through the
   region adapter (`include/gridlane/glue/pushseg_region.hpp`), tested over TCP
   and POSIX shared memory. Moving 2000 messages takes about 100 ms over TCP and

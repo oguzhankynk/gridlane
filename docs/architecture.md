@@ -274,7 +274,7 @@ systems.
 
 ## 13. Dependencies
 
-Fetched with CMake `FetchContent` at tagged releases: pushseg `v0.1.0`,
-pairring `v0.1.0`, the wireforge runtime headers `v0.5.1`. The
+Fetched with CMake `FetchContent` at tagged releases: pushseg `v0.4.0`,
+pairring `v0.2.0`, the wireforge runtime headers `v0.5.1`. The
 wireforge command line is needed only to regenerate code after changing the
 model; the build does not need Python.

@@ -33,7 +33,7 @@ function(gridlane_fetch_dependencies)
   FetchContent_Declare(
     pairring
     GIT_REPOSITORY https://github.com/oguzhankynk/pairring.git
-    GIT_TAG v0.1.0
+    GIT_TAG v0.2.0
     GIT_SHALLOW TRUE
     SYSTEM)
   # Only the runtime headers of wireforge are used. SOURCE_SUBDIR names a

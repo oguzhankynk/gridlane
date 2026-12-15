@@ -16,7 +16,7 @@ target_include_directories(gridlane
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
-target_link_libraries(gridlane PUBLIC pushseg::pushseg pairring::pairring wireforge::runtime)
+target_link_libraries(gridlane PUBLIC pushseg::pushseg pairring::core wireforge::runtime)
 
 gridlane_set_warnings(gridlane)
 gridlane_enable_sanitizers(gridlane)
