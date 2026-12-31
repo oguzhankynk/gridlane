@@ -112,6 +112,23 @@ TEST_P(FabricTest, RejectsOutOfBufferAccess) {
   });
 }
 
+// A wait for a signal that never comes ends with an error.
+TEST_P(FabricTest, CancelEndsWaits) {
+  Cluster c(GetParam(), "0:0:2,1:0:1", 256);
+  const Buffer flag = c.alloc(sizeof(std::uint64_t));
+  c.connect();
+  std::thread canceler([&] {
+    std::this_thread::sleep_for(20ms);
+    c.fabric(0).cancel();
+    c.fabric(1).cancel();
+  });
+  c.run([&](World& w) {
+    EXPECT_THROW(w.wait(flag, 0, 1), Error);
+    EXPECT_THROW(w.wait(flag, 0, 0), Error);  // also one that would return at once
+  });
+  canceler.join();
+}
+
 INSTANTIATE_TEST_SUITE_P(Backends,
                          FabricTest,
                          ::testing::Values("tcp", "shm"),

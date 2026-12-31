@@ -168,16 +168,23 @@ int run(const gs::Options& opt) {
   std::vector<std::thread> workers;
   std::vector<gs::RankResult> results(threads);
   std::atomic<std::uint32_t> finished{0};
+  std::atomic<bool> failed{false};
   bool reported = false;
   const auto deadline = Clock::now() + std::chrono::hours(24);
 
   while (!inbox.shutdown && Clock::now() < deadline) {
     (void)ctrl.poll();
+    const std::size_t received = ctrl.established() ? ctrl.receive() : 0;
+    // Only when nothing is left to read: the Shutdown may still be there.
+    if (received == 0 && ctrl.lost()) {
+      log("coordinator lost");
+      break;
+    }
     if (!ctrl.established()) {
       gridlane::glue::wait_doorbell(ctrl.inbox(), std::chrono::milliseconds(5));
       continue;
     }
-    if (ctrl.receive() == 0) {
+    if (received == 0) {
       gridlane::glue::wait_doorbell(ctrl.inbox(), std::chrono::milliseconds(2));
     }
     for (const auto& hb : inbox.heartbeats) {
@@ -225,11 +232,19 @@ int run(const gs::Options& opt) {
       log("data plane connected; starting the workers");
       for (std::uint32_t t = 0; t < threads; ++t) {
         workers.emplace_back([&, t] {
-          gridlane::World w(*fabric, first + t);
-          results[t] = pipeline->run(w, out, reporter.get());
-          ++finished;
+          try {
+            gridlane::World w(*fabric, first + t);
+            results[t] = pipeline->run(w, out, reporter.get());
+            ++finished;
+          } catch (const std::exception& e) {  // canceled, or another application is gone
+            log(e.what());
+            failed = true;
+          }
         });
       }
+    }
+    if (failed) {
+      break;  // the coordinator sees this application leave and ends the run
     }
     if (reporter) {
       reporter->flush(ctrl);
@@ -239,6 +254,7 @@ int run(const gs::Options& opt) {
         t.join();
       }
       reporter->flush(ctrl);
+      reported = true;
       for (const auto& r : results) {
         wm::ResultSummary s;
         s.rank = static_cast<std::uint16_t>(r.rank);
@@ -247,18 +263,32 @@ int run(const gs::Options& opt) {
         s.sumV = r.sum_v;
         s.simNs = r.sim_ns;
         s.exchangeNs = r.exchange_ns;
-        (void)ctrl.send(s);
+        reported = ctrl.send(s) && reported;
       }
-      reported = true;
+      if (!reported) {
+        log("results not delivered");
+        break;
+      }
       log("workers done; results sent");
     }
+  }
+  // Threads that still compute belong to a run that has failed for every
+  // application: nobody needs their data any more, and what they wait for may
+  // never come.
+  if (fabric) {
+    fabric->cancel();
   }
   for (auto& t : workers) {
     if (t.joinable()) {
       t.join();
     }
   }
-  return inbox.shutdown && inbox.shutdown->reason == wm::ShutdownReason::done ? 0 : 1;
+  if (inbox.shutdown) {
+    return inbox.shutdown->reason == wm::ShutdownReason::done ? 0 : 1;
+  }
+  // The coordinator left without a word. With the results sent, this worker's
+  // part is done; if they were not read, the coordinator's exit code says so.
+  return reported ? 0 : 1;
 }
 
 }  // namespace

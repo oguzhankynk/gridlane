@@ -19,12 +19,25 @@ gridlane_apply_sanitizer_test_wrapper(gridlane_unit_tests)
 
 gtest_discover_tests(gridlane_unit_tests)
 
+# How a run ends, with the demonstrator's programs as processes.
+add_executable(gridlane_process_tests process/test_shutdown.cpp)
+target_link_libraries(gridlane_process_tests PRIVATE gridlane_gray_scott gridlane::control_coordinator
+  gridlane::control_worker GTest::gtest GTest::gtest_main)
+target_compile_definitions(gridlane_process_tests PRIVATE
+  GRIDLANE_APPS_DIR="$<TARGET_FILE_DIR:gridlane_worker>")
+add_dependencies(gridlane_process_tests gridlane_worker gridlane_coordinator)
+gridlane_set_warnings(gridlane_process_tests)
+gridlane_enable_sanitizers(gridlane_process_tests)
+gridlane_enable_coverage(gridlane_process_tests)
+gridlane_apply_sanitizer_test_wrapper(gridlane_process_tests)
+gtest_discover_tests(gridlane_process_tests PROPERTIES TIMEOUT 120)
+
 gridlane_add_coverage_target()
 if(TARGET coverage)
   # The 'coverage' custom target has no implicit dependency on the test
   # binaries; without this, a clean build runs ctest before
-  # gridlane_unit_tests exists and every test reports NOT_BUILT.
-  add_dependencies(coverage gridlane_unit_tests)
+  # the test programs exist and every test reports NOT_BUILT.
+  add_dependencies(coverage gridlane_unit_tests gridlane_process_tests)
   # The end-to-end tests run the demonstrator's programs.
   foreach(program gridlane_gray_scott_serial gridlane_worker gridlane_coordinator)
     if(TARGET ${program})

@@ -124,6 +124,11 @@ int run(const gs::Options& opt) {
   const auto pump = [&] {
     std::size_t n = 0;
     for (auto& c : ch) {
+      // Only ch[0]'s doorbell is waited for below; the others would pile up.
+      // Before receive(): a doorbell taken here has its message in the ring.
+      pushseg::Event ev;
+      while (c->inbox().poll_event(ev)) {
+      }
       (void)c->poll();
       n += c->established() ? c->receive() : 0;
     }
@@ -138,6 +143,29 @@ int run(const gs::Options& opt) {
       }
     }
     return true;
+  };
+
+  // Ends the run at every worker, then waits until each one has left: a
+  // coordinator that leaves first can break a worker's channel in the middle of
+  // a send, and the worker then cannot read the Shutdown. A dead worker counts
+  // as gone; one that does not leave holds the coordinator for `timeout`, or
+  // longer if a doorbell blocks (see ControlChannel::lost()).
+  const auto end_run = [&](cm::ShutdownReason reason) {
+    cm::Shutdown bye;
+    bye.reason = reason;
+    for (auto& c : ch) {
+      (void)c->send(bye);
+    }
+    const auto gone = [&](std::size_t p) {
+      return ch[p]->lost();
+    };
+    const auto leave_at = Clock::now() + timeout;
+    while (!all(gone) && Clock::now() < leave_at) {
+      pump();
+    }
+    if (!all(gone)) {
+      std::cerr << "gridlane_coordinator: a worker did not leave after the shutdown\n";
+    }
   };
 
   // Control channels up.
@@ -173,19 +201,21 @@ int run(const gs::Options& opt) {
     compatible = compatible && ok;
   }
   if (!compatible) {
-    cm::Shutdown bye;
-    bye.reason = cm::ShutdownReason::abort;
-    for (auto& c : ch) {
-      (void)c->send(bye);
-    }
+    end_run(cm::ShutdownReason::abort);
     return 1;
   }
 
   // Job.
-  for (auto& c : ch) {
-    if (!c->send(job)) {
-      std::cerr << "gridlane_coordinator: job rejected (outside the model's ranges?)\n";
-      return 2;
+  for (std::size_t p = 0; p < ch.size(); ++p) {
+    if (!ch[p]->send(job)) {
+      const bool lost = ch[p]->lost();
+      if (lost) {
+        std::cerr << "gridlane_coordinator: worker " << p << " lost before its job\n";
+      } else {
+        std::cerr << "gridlane_coordinator: job rejected (outside the model's ranges?)\n";
+      }
+      end_run(cm::ShutdownReason::abort);
+      return lost ? 1 : 2;
     }
   }
 
@@ -201,8 +231,18 @@ int run(const gs::Options& opt) {
     }
     return n;
   };
+  // Without a worker that left before its results, the run cannot complete.
+  const auto worker_lost = [&] {
+    for (std::size_t p = 0; p < ch.size(); ++p) {
+      if (inbox[p].results.size() < layout.process(p).threads && ch[p]->lost()) {
+        std::cerr << "gridlane_coordinator: worker " << p << " lost before its results\n";
+        return true;
+      }
+    }
+    return false;
+  };
   const auto run_deadline = Clock::now() + std::chrono::hours(1);
-  while (results() < layout.size() && Clock::now() < run_deadline) {
+  while (results() < layout.size() && Clock::now() < run_deadline && !worker_lost()) {
     if (Clock::now() >= next_hb) {
       ++hb_seq;
       for (auto& c : ch) {
@@ -236,12 +276,9 @@ int run(const gs::Options& opt) {
     std::fflush(stdout);
   }
 
-  cm::Shutdown bye;
-  bye.reason = results() == layout.size() ? cm::ShutdownReason::done : cm::ShutdownReason::abort;
-  for (auto& c : ch) {
-    (void)c->send(bye);
-  }
+  const bool complete = results() == layout.size();
   const double wall_ms = std::chrono::duration<double, std::milli>(Clock::now() - t_start).count();
+  end_run(complete ? cm::ShutdownReason::done : cm::ShutdownReason::abort);
 
   std::vector<cm::ResultSummary> all_results;
   for (const auto& in : inbox) {
@@ -281,7 +318,7 @@ int run(const gs::Options& opt) {
     }
     f << "\n  ]\n}\n";
   }
-  return bye.reason == cm::ShutdownReason::done ? 0 : 1;
+  return complete ? 0 : 1;
 }
 
 }  // namespace

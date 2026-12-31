@@ -289,6 +289,39 @@ inboxes. wireforge encodes and decodes messages on top. Worker threads never
 send themselves: they hand their reports to the main thread through a queue,
 because a pairring channel has a single sending thread.
 
+### How a run ends
+
+Once it has every result, the coordinator sends `Shutdown(done)` and waits until
+every worker application has left. It must not leave first: a worker may still
+be sending, and a channel that breaks in the middle of a send can no longer
+deliver the `Shutdown`. The wait ends after `--timeout-ms`, except in the cases
+described under "Limitations" below. On an incompatible version, a rejected job,
+a worker that disappears before its results, or the one hour limit of a run, the
+coordinator sends `Shutdown(abort)` instead and waits in the same way.
+
+Both sides notice when the other one disappears, also if it was killed: the
+channel breaks, or the doorbell that `ControlChannel::lost()` rings now and then
+fails. A worker application that loses the coordinator, or receives
+`Shutdown(abort)`, cancels its worker threads (`Fabric::cancel()`) and leaves:
+the run has failed for every application then.
+
+**Limitations:** over shared memory, pushseg's `notify()` blocks while the
+receiver's event queue (8 entries) is full and the receiving process exists.
+A process that is stopped (`SIGSTOP`), or killed but not yet collected by its
+parent (a zombie), no longer empties its queue. It can therefore hold the
+coordinator or a worker without a time limit, also beyond `--timeout-ms`, until
+it continues or its process entry disappears. Over TCP, a worker thread that is
+sending bulk data to a stopped process blocks in the same way once the socket
+buffers are full: `Fabric::cancel()` ends waits, not sends.
+
+| Program | Exit code 0 | Otherwise |
+|---|---|---|
+| coordinator | every result has arrived | 1; 2 for a job or an option it rejects |
+| worker | `Shutdown(done)`, or the coordinator disappeared after this worker had sent all its results | 1 |
+
+In the second case the worker cannot know whether its results were read. The
+coordinator's exit code tells: it is 0 only if they were.
+
 Bulk data (fields, rows, histograms) never travels as messages. It is written
 directly into the memory where the receiver will read it.
 

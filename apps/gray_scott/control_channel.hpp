@@ -19,6 +19,7 @@ namespace gridlane::grayscott {
 inline constexpr pairring::Config kControlRing{64, 256, 1024};
 inline constexpr pushseg::SegNo kWorkerControlSegment = 2;      // in every worker process
 inline constexpr pushseg::SegNo kCoordinatorControlBase = 100;  // + worker process index
+inline constexpr std::chrono::milliseconds kProbePeriod{20};    // see ControlChannel::lost()
 
 template <typename Endpoint, typename Link, typename Handler>
 class ControlChannel {
@@ -46,6 +47,27 @@ public:
   bool established() const {
     return channel_ && channel_->state() == pairring::State::kEstablished;
   }
+  // True once the peer cannot be reached any more; it stays true. A broken
+  // channel is not restarted: messages may be missing, and the peer is most
+  // likely gone. Nobody reports a peer that was killed (over shared memory), or
+  // that leaves while this side has nothing to send. So ring its doorbell now
+  // and then: that fails once its inbox is gone, and an extra ring does no harm.
+  // Limitation: over shared memory, pushseg's notify() blocks while the peer's
+  // event queue (8 entries) is full and its process exists. A peer that is
+  // stopped, or killed but not yet collected by its parent, can therefore block
+  // this call, and send(), without a time limit.
+  bool lost() {
+    const pairring::State s = channel_->state();
+    if (s == pairring::State::kBroken || s == pairring::State::kIncompatible) {
+      lost_ = true;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (!lost_ && now >= next_probe_) {
+      next_probe_ = now + kProbePeriod;
+      lost_ = out_.notify(0) != pushseg::Status::kOk;
+    }
+    return lost_;
+  }
   // Dispatches every message that has arrived; returns how many.
   std::size_t receive() {
     std::size_t n = 0;
@@ -63,9 +85,11 @@ public:
       if (st == wireforge::Status::Ok) {
         return true;
       }
-      // BufferTooSmall: the peer's ring is full, try again. Anything else
-      // (e.g. a value outside the model's range) will not change.
-      if (st != wireforge::Status::BufferTooSmall || std::chrono::steady_clock::now() >= deadline) {
+      // BufferTooSmall: the peer's ring is full, try again unless the peer is
+      // gone. Anything else (e.g. a value outside the model's range) will not
+      // change.
+      if (st != wireforge::Status::BufferTooSmall || lost() ||
+          std::chrono::steady_clock::now() >= deadline) {
         return false;
       }
       glue::wait_doorbell(inbox_, std::chrono::milliseconds(1));
@@ -85,6 +109,8 @@ private:
   std::optional<glue::PairringTransport> transport_;
   Endpoint endpoint_;
   std::optional<Link> link_;
+  bool lost_ = false;
+  std::chrono::steady_clock::time_point next_probe_{};
 };
 
 }  // namespace gridlane::grayscott

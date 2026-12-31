@@ -92,7 +92,13 @@ std::uint64_t Fabric::peek(Rank self, const Buffer& b, std::size_t index) const 
 
 void Fabric::wait(Rank self, const Buffer& b, std::size_t index, std::uint64_t value) const {
   // Spin briefly, then yield, then sleep: workers may outnumber the cores.
-  for (std::uint64_t spins = 0; peek(self, b, index) < value; ++spins) {
+  for (std::uint64_t spins = 0;; ++spins) {
+    if (canceled_.load(std::memory_order_relaxed)) {
+      throw Error("gridlane: wait: canceled");
+    }
+    if (peek(self, b, index) >= value) {
+      return;
+    }
     if (spins < 64) {
       continue;
     }

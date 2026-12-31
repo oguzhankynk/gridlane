@@ -6,6 +6,7 @@
 
 #include "gridlane/layout.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -45,8 +46,8 @@ struct Buffer {
 /// makes the puts before it visible.
 ///
 /// Thread safety: put(), signal(), wait() and local() may be called from the
-/// process's worker threads at the same time. alloc() and connect() belong to
-/// setup, before the workers run.
+/// process's worker threads at the same time, and cancel() from any thread.
+/// alloc() and connect() belong to setup, before the workers run.
 class Fabric {
 public:
   /// @brief pushseg segment number of the data segment.
@@ -57,6 +58,12 @@ public:
   /// @param layout The workers of the run; the same in every process.
   /// @param bytes_per_rank Size of each rank's area.
   Fabric(pushseg::Context& ctx, Layout layout, std::size_t bytes_per_rank);
+
+  Fabric(const Fabric&) = delete;
+  Fabric& operator=(const Fabric&) = delete;
+  Fabric(Fabric&&) = delete;
+  Fabric& operator=(Fabric&&) = delete;
+  ~Fabric() = default;
 
   /// @brief Connects to the segment of every other process, waiting for each
   /// to be published. Throws pushseg::Error on timeout.
@@ -111,11 +118,19 @@ public:
   std::uint64_t peek(Rank self, const Buffer& b, std::size_t index) const;
 
   /// @brief Waits until word `index` of rank `self`'s copy of `b` reaches `value`.
+  /// Throws Error after cancel().
   /// @param self A rank of this process.
   /// @param b Buffer of 64-bit flags.
   /// @param index Word index.
   /// @param value Value to reach (the word only grows).
   void wait(Rank self, const Buffer& b, std::size_t index, std::uint64_t value) const;
+
+  /// @brief Ends every wait() of this process, running or later, with an
+  /// Error: for a run that cannot complete, e.g. because another process died.
+  /// It does not end a put() or signal() that is blocked in the layer below.
+  void cancel() noexcept {
+    canceled_.store(true, std::memory_order_relaxed);
+  }
 
   /// @brief Rank `self`'s copy of `b`, to read.
   /// @param self A rank of this process.
@@ -133,6 +148,7 @@ private:
   std::size_t used_ = 0;
   pushseg::LocalSegment seg_;
   std::vector<pushseg::Connection> out_;  // by process index; empty for this process
+  std::atomic<bool> canceled_{false};
 };
 
 /// @brief What a worker thread sees: its rank, the number of workers, and the

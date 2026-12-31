@@ -138,7 +138,9 @@ under `generated/` and marked as generated.
 | `ResultSummary` | worker → coordinator | Checksums and timing of the worker's part |
 | `Shutdown` | coordinator → worker | End of the run |
 
-Version 1 has no error handling: a worker answers heartbeats, and that is all.
+Version 1 does not recover from errors: when a process disappears, the run
+fails and the others end. How a run ends is described in
+[`apps/gray_scott/README.md`](../apps/gray_scott/README.md), section 6.
 
 ## 8. Demonstrator: Gray-Scott in situ pipeline
 
